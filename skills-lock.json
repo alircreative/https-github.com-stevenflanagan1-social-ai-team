@@ -36,6 +36,13 @@
       "skillPath": "skills/reverse-any-video/SKILL.md",
       "computedHash": "221f106c2b350432e566d8469f91c914978a868becd7fffe72f312ae105d1297"
     },
+    "slideshow": {
+      "source": "heygen-com/hyperframes",
+      "commit": "7245de27fb9eeffa2fc0c6e6d8050c441d008c5f",
+      "sourceType": "github",
+      "skillPath": "skills/slideshow/SKILL.md",
+      "computedHash": "a7d87591e3b0ff9eaba32df4ca4dc6d46fbb8824751a37f5cede2cda20d434e5"
+    },
     "style-sampling": {
       "source": "heygen-com/hyperframes",
       "commit": "2d9d5f08312a29b0392257cab8c1b412b5aae011",
