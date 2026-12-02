@@ -2,3 +2,4 @@ node_modules/
 videos/*/renders/
 videos/*/.hyperframes/
 dashboard/settings.json
+dashboard/.cache/

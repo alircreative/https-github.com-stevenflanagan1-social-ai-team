@@ -131,6 +131,24 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
 .check{display:flex;gap:8px;align-items:flex-start;font-size:13px}
 .dlg video.big{width:100%;max-height:52vh;border-radius:10px;background:#000}
 
+.stylebox{display:flex;align-items:center;gap:8px}
+.stylebox label{font-size:12.5px;color:var(--muted);font-weight:600}
+.stylebox select{flex:1;min-width:0;border-radius:999px;padding:7px 12px;font-weight:600}
+.blurb{margin:0;max-width:72ch;color:var(--muted)}
+.howto{font-size:13.5px;color:var(--muted)}
+.howto summary{cursor:pointer;color:var(--accent);font-weight:600;width:max-content}
+.howto ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px;max-width:72ch}
+.libbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.libbar .ctl{display:flex;align-items:center;gap:6px;font-size:13px}
+.libbar .ctl select{padding:6px 10px;max-width:220px}
+.fthumb{background:#1a1d24}
+.fthumb img.frame,.fthumb video.clipv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fthumb iframe{position:absolute;top:0;left:0;border:0;pointer-events:none;transform-origin:0 0;background:transparent}
+.fthumb .kind{z-index:2}
+.stage{position:relative;width:100%;border-radius:10px;overflow:hidden;background:#000}
+.stage video,.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stage iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;background:transparent}
+
 @media (max-width:820px){
   .app{grid-template-columns:minmax(0,1fr)}
   .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -154,6 +172,7 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
 
     <section class="sect" aria-labelledby="lh">
       <div class="sect-h"><h2 id="lh">Library</h2><span class="hint" id="libTotal"></span></div>
+      <div class="stylebox"><label for="style">Style</label><select id="style"><option value="all">All styles</option></select></div>
       <input class="search" id="q" type="search" placeholder="Filter pieces…" aria-label="Filter library pieces">
       <ul class="cats" id="cats"></ul>
     </section>
@@ -171,6 +190,19 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
 
     <section class="sect" aria-labelledby="catTitle" style="gap:14px">
       <div class="lib-h"><h2 id="catTitle">All pieces</h2><span class="count" id="catCount"></span></div>
+      <p class="blurb" id="catBlurb" hidden></p>
+      <details class="howto"><summary>How to use these</summary><ol>
+        <li>Hover a card to play it. Click it to see it bigger, read what it does and copy its name.</li>
+        <li>Pick one of your clips under <b>Preview on</b> to see overlays, captions and text play on your own footage.</li>
+        <li>Click <b>Add to video</b> to put the piece into one of your videos.</li>
+        <li>Then tell Claude where it goes, for example: “In videos/kitchen-tour, show lt-clean-bar from 2s to 6s with my name, Ali, and Founder underneath.”</li>
+        <li>Try a different <b>Style</b> in the left menu, or click <b>Shuffle</b> for new ideas.</li>
+      </ol></details>
+      <div class="libbar">
+        <div class="ctl" id="onClipBox" hidden><label for="onClip">Preview on</label><select id="onClip"></select></div>
+        <label class="ctl" id="onlyBox" hidden><input type="checkbox" id="onlyOver"> Only pieces that work on my footage</label>
+        <button class="btn" type="button" id="shuffle">Shuffle</button>
+      </div>
       <div class="chips" id="chips" role="group" aria-label="Narrow by tag"></div>
       <div class="grid" id="grid"></div>
       <p class="empty" id="empty" hidden>No pieces match that filter. Try a shorter word, or pick another category.</p>
@@ -221,7 +253,8 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
 
-  const S = { items: [], cats: [], cat: store.get("cat") || "all", tag: null, q: "", shown: 48, live: false, videos: [], current: null, jobs: {} };
+  const S = { items: [], cats: [], styles: [], cat: store.get("cat") || "all", style: store.get("style") || "all", tag: null, q: "", shown: 48, live: false, videos: [], current: null, jobs: {},
+    seed: 0, onClip: null, frame: null, onlyOver: false };
   const PAGE = 48;
 
   function toast(msg) {
@@ -244,9 +277,11 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
   const STATE = { ready: "Ready to watch", draft: "Draft", rendering: "Rendering…" };
 
   // ---------- library ----------
-  function inCat(i) { return S.cat === "all" || i.c.includes(S.cat); }
+  function inCat(i) { return (S.cat === "all" || i.c.includes(S.cat)) && (S.style === "all" || (i.s || []).includes(S.style)); }
+  const onFootage = (i) => !!(S.onClip && S.frame && i.o && i.h && S.live);
   function matches(i) {
     if (!inCat(i)) return false;
+    if (S.onlyOver && S.onClip && !i.o) return false;
     if (S.tag && !i.g.includes(S.tag)) return false;
     if (!S.q) return true;
     const q = S.q.toLowerCase();
@@ -257,7 +292,8 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     const ul = $("#cats"); ul.replaceChildren();
     const all = [{ id: "all", label: "All pieces" }, ...S.cats];
     for (const c of all) {
-      const n = c.id === "all" ? S.items.length : S.items.filter((i) => i.c.includes(c.id)).length;
+      const inStyle = (i) => S.style === "all" || (i.s || []).includes(S.style);
+      const n = S.items.filter((i) => inStyle(i) && (c.id === "all" || i.c.includes(c.id))).length;
       ul.append(el("li", {}, el("button", { class: "cat", type: "button", "aria-current": String(S.cat === c.id),
         onclick: () => { S.cat = c.id; S.tag = null; S.shown = PAGE; store.set("cat", c.id); renderCats(); renderLib(); } },
         el("span", { text: c.label }), el("span", { text: n }))));
@@ -276,7 +312,53 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     box.append(mk("All", null), ...top.map((g) => mk(g.replace(/-/g, " "), g)));
   }
 
+  // Live preview of a piece over the chosen clip. The iframe is mounted only while
+  // the card is on screen, and plays on hover.
+  const io = "IntersectionObserver" in window ? new IntersectionObserver((ents) => {
+    for (const e of ents) {
+      const f = e.target.querySelector("iframe");
+      if (!f) continue;
+      if (e.isIntersecting) { if (!f.getAttribute("src")) f.src = f.dataset.src; }
+      else if (f.getAttribute("src")) f.removeAttribute("src");
+    }
+  }, { rootMargin: "300px" }) : null;
+  const ro = "ResizeObserver" in window ? new ResizeObserver((ents) => {
+    for (const e of ents) {
+      const f = e.target.querySelector("iframe"); if (!f) continue;
+      const W = +f.dataset.w, H = +f.dataset.h, cw = e.contentRect.width, ch = e.contentRect.height;
+      // Wide pieces fill the card; tall pieces fit inside it so nothing is cut off.
+      const k = H > W ? Math.min(cw / W, ch / H) : Math.max(cw / W, ch / H);
+      f.style.transform = `translate(${(cw - W * k) / 2}px, ${(ch - H * k) / 2}px) scale(${k})`;
+    }
+  }) : null;
+  function pieceFrame(i, mode) {
+    const W = i.W || 1920, H = i.H || 1080;
+    const f = el("iframe", { title: `${i.t} preview`, tabindex: "-1", loading: "lazy", "data-w": W, "data-h": H,
+      "data-src": `/piece/${i.n}/?bg=clear&m=${mode}`, style: `width:${W}px;height:${H}px` });
+    return f;
+  }
+  function footThumb(i) {
+    const t = el("button", { class: "thumb fthumb", type: "button", "aria-label": `Open ${i.t}`, onclick: () => openItem(i) });
+    t.append(el("img", { class: "frame", src: S.frame, alt: "" }));
+    const f = pieceFrame(i, "still");
+    t.append(f, el("span", { class: "kind", text: "on your clip" }));
+    let v = null;
+    t.addEventListener("mouseenter", () => {
+      v = el("video", { class: "clipv", muted: true, loop: true, playsinline: true, src: clipUrl(S.onClip) });
+      v.muted = true; t.insertBefore(v, f); v.play().catch(() => {});
+      f.contentWindow && f.contentWindow.postMessage({ hf: "play" }, "*");
+    });
+    t.addEventListener("mouseleave", () => {
+      if (v) { v.pause(); v.remove(); v = null; }
+      f.contentWindow && f.contentWindow.postMessage({ hf: "still" }, "*");
+    });
+    io && io.observe(t); ro && ro.observe(t);
+    if (!io) f.src = f.dataset.src;
+    return t;
+  }
+
   function thumb(i, big) {
+    if (!big && onFootage(i)) return footThumb(i);
     const t = el(big ? "div" : "button", { class: "thumb", type: big ? null : "button", "aria-label": big ? null : `Open ${i.t}`, onclick: big ? null : () => openItem(i) });
     const ph = el("div", { class: "ph", text: i.t });
     t.append(ph);
@@ -305,9 +387,19 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
 
   function renderLib() {
     renderChips();
-    const label = S.cat === "all" ? "All pieces" : (S.cats.find((c) => c.id === S.cat) || {}).label;
-    $("#catTitle").textContent = label;
-    const list = S.items.filter(matches);
+    const cat = S.cats.find((c) => c.id === S.cat);
+    const sty = S.styles.find((x) => x.id === S.style);
+    $("#catTitle").textContent = S.cat === "all" ? "All pieces" : cat.label;
+    $("#catBlurb").hidden = !cat; $("#catBlurb").textContent = cat ? cat.blurb : "";
+    $("#introText").textContent = sty ? `${sty.label}: ${sty.blurb} Switch styles any time in the left menu to try something new.`
+      : "Ready-made HyperFrames pieces you can drop into any video: overlays, kinetic type, captions, transitions, effects, charts and full templates. Pick a style on the left to narrow the look, or Shuffle to discover something new.";
+    let list = S.items.filter(matches);
+    if (S.seed) {
+      const h = (x) => { let n = S.seed; for (const ch of x) n = Math.imul(n ^ ch.charCodeAt(0), 2654435761) >>> 0; return n; };
+      list = list.map((i) => [h(i.n), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    } else if (S.onClip && S.frame) {
+      list = [...list.filter((i) => i.o), ...list.filter((i) => !i.o)];
+    }
     $("#catCount").textContent = `${list.length} pieces`;
     const grid = $("#grid"); grid.replaceChildren();
     for (const i of list.slice(0, S.shown)) {
@@ -342,8 +434,16 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     } else {
       addRow.append(el("span", { class: "hint", text: S.live ? "Create a video first, then you can add this piece to it." : "Adding to a video works when the dashboard runs on your computer. You can still copy the command." }));
     }
+    let stage;
+    if (onFootage(i)) {
+      const W = i.W || 1920, H = i.H || 1080;
+      stage = el("div", { class: "stage", style: `aspect-ratio:${W}/${H}` });
+      const v = el("video", { muted: true, loop: true, playsinline: true, autoplay: true, src: clipUrl(S.onClip) }); v.muted = true;
+      const f = pieceFrame(i, "play"); f.src = f.dataset.src;
+      stage.append(v, f); ro && ro.observe(stage);
+    } else stage = thumb(i, true);
     body.append(
-      thumb(i, true),
+      stage,
       el("h2", { id: "dTitle", text: i.t }),
       el("p", { style: "margin:0;color:var(--muted)", text: i.d || "No description yet." }),
       el("div", { class: "tags" }, i.g.map((g) => el("span", { class: "tag", text: g }))),
@@ -461,7 +561,7 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     if (!S.live) { $("#footage").hidden = true; return; }
     try { const j = await api("/api/footage"); F.dir = j.dir; F.clips = j.clips || []; F.suggestions = j.suggestions || []; }
     catch { F.dir = null; F.clips = []; }
-    renderFootage();
+    renderFootage(); updatePreviewControl();
   }
 
   async function useFolder(dir) {
@@ -513,6 +613,41 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     );
   }
 
+  // Grab one frame of the chosen clip to sit behind every piece card.
+  function grabFrame(rel) {
+    return new Promise((resolve) => {
+      const v = document.createElement("video");
+      v.muted = true; v.preload = "auto"; v.src = clipUrl(rel);
+      const done = (url) => { v.removeAttribute("src"); v.load(); resolve(url); };
+      v.addEventListener("loadedmetadata", () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); }, { once: true });
+      v.addEventListener("seeked", () => {
+        try {
+          const c = document.createElement("canvas"), k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+          c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+          c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+          done(c.toDataURL("image/jpeg", 0.8));
+        } catch { done(null); }
+      }, { once: true });
+      v.addEventListener("error", () => done(null), { once: true });
+      setTimeout(() => done(null), 15000);
+    });
+  }
+  async function setPreviewClip(rel) {
+    S.onClip = rel; S.frame = null; store.set("onClip", rel || "");
+    $("#onlyBox").hidden = !rel;
+    if (rel) { toast("Loading your clip…"); S.frame = await grabFrame(rel); if (!S.frame) toast("That clip couldn't be read. Try another one."); }
+    S.shown = PAGE; renderLib();
+  }
+  function updatePreviewControl() {
+    const box = $("#onClipBox"), sel = $("#onClip");
+    box.hidden = !F.clips.length;
+    sel.replaceChildren(el("option", { value: "", text: "Library pictures" }), ...F.clips.map((c) => el("option", { value: c.rel, text: c.name })));
+    const saved = store.get("onClip");
+    const pick = F.clips.some((c) => c.rel === saved) ? saved : saved === "" ? "" : (F.clips[0] || {}).rel || "";
+    sel.value = pick;
+    if ((pick || null) !== S.onClip || (pick && !S.frame)) setPreviewClip(pick || null);
+  }
+
   function openClip(c) {
     F.clip = c;
     $("#cTitle").textContent = c.name;
@@ -542,9 +677,17 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
   // ---------- boot ----------
   $("#q").addEventListener("input", (e) => { S.q = e.target.value.trim(); S.shown = PAGE; renderLib(); });
   $("#more").addEventListener("click", () => { S.shown += PAGE; renderLib(); });
+  $("#style").addEventListener("change", (e) => { S.style = e.target.value; S.tag = null; S.shown = PAGE; store.set("style", S.style); renderCats(); renderLib(); });
+  $("#shuffle").addEventListener("click", () => { S.seed = (Math.random() * 2 ** 31) | 1; S.shown = PAGE; renderLib(); toast("Shuffled. Scroll for new ideas."); });
+  $("#onlyOver").addEventListener("change", (e) => { S.onlyOver = e.target.checked; S.shown = PAGE; renderLib(); });
+  $("#onClip").addEventListener("change", (e) => setPreviewClip(e.target.value || null));
 
   fetch("catalog.json").then((r) => r.json()).then((cat) => {
-    S.items = cat.items; S.cats = cat.categories;
+    S.items = cat.items; S.cats = cat.categories; S.styles = cat.styles || [];
+    const ss = $("#style");
+    for (const x of S.styles) ss.append(el("option", { value: x.id, text: x.label }));
+    if (S.style !== "all" && !S.styles.some((x) => x.id === S.style)) S.style = "all";
+    ss.value = S.style;
     if (S.cat !== "all" && !S.cats.some((c) => c.id === S.cat)) S.cat = "all";
     renderCats(); renderLib();
   }).catch(() => { $("#empty").hidden = false; $("#empty").textContent = "The library list didn't load. Refresh the page to try again."; });

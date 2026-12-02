@@ -179,6 +179,63 @@ async function listVideos() {
 const previews = new Map(); // video name -> port
 let nextPreviewPort = 3002;
 
+// ---------- library pieces (live previews) ----------
+// Each piece is downloaded from the HyperFrames registry the first time it is
+// previewed, then kept in dashboard/.cache so it works offline afterwards.
+const CATALOG = JSON.parse(fs.readFileSync(path.join(PUBLIC, "catalog.json"), "utf8"));
+const PIECES = new Map(CATALOG.items.map((i) => [i.n, i]));
+const PIECE_CACHE = path.join(HERE, ".cache", "pieces");
+const inflight = new Map();
+
+async function fetchPieceFile(item, rel) {
+  const local = path.join(PIECE_CACHE, item.n, rel);
+  if (fs.existsSync(local)) return local;
+  if (inflight.has(local)) return inflight.get(local);
+  const job = (async () => {
+    const url = `${CATALOG.registry.base}/${item.k}s/${item.n}/${rel.split(path.sep).map(encodeURIComponent).join("/")}`;
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    await fsp.mkdir(path.dirname(local), { recursive: true });
+    await fsp.writeFile(local, Buffer.from(await r.arrayBuffer()));
+    return local;
+  })().finally(() => inflight.delete(local));
+  inflight.set(local, job);
+  return job;
+}
+
+// Plays the piece on a loop; the dashboard sends {hf:"play"} / {hf:"still"}.
+const PLAYER_SHIM = `<script>(function(){
+var mode=new URLSearchParams(location.search).get("m")||"still",timer=null;
+function P(){return window.__player}
+function still(){var p=P();if(p){var d=p.getDuration()||4;p.pause&&p.pause();p.renderSeek?p.renderSeek(Math.min(d*0.6,d-0.05)):p.seek(d*0.6);return}
+ var T=window.__timelines||{};for(var k in T){try{T[k].progress(0.6).pause()}catch(e){}}}
+function play(){var p=P();if(p){var d=p.getDuration()||4;p.seek(0);p.play();clearInterval(timer);
+ timer=setInterval(function(){if(p.getTime()>=d-0.06){p.seek(0);p.play()}},150);return}
+ var T=window.__timelines||{};for(var k in T){try{T[k].repeat(-1).restart()}catch(e){}}}
+function apply(){clearInterval(timer);mode==="play"?play():still()}
+var tries=0;(function wait(){if(window.__playerReady||tries++>60){apply()}else setTimeout(wait,100)})();
+addEventListener("message",function(e){if(e.data&&e.data.hf){mode=e.data.hf;apply()}});
+})();</script>`;
+const CLEAR_BG = `<style>html,body,#root,[data-composition-id],.stage,.scene{background:transparent!important;background-image:none!important}</style>`;
+
+async function servePiece(req, res, name, rel, url) {
+  const item = PIECES.get(name);
+  if (!item || !item.h) return fail(res, 404, "Unknown piece");
+  if (!rel) rel = item.h;
+  rel = path.normalize(rel);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return fail(res, 400, "Bad path");
+  const file = await fetchPieceFile(item, rel).catch(() => null);
+  if (!file) return fail(res, 404, "Not found");
+  if (rel === item.h) {
+    let html = await fsp.readFile(file, "utf8");
+    const inject = (url.searchParams.get("bg") === "clear" ? CLEAR_BG : "") +
+      `<script src="${CATALOG.registry.runtime}"></script>` + PLAYER_SHIM;
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, inject + "</body>") : html + inject;
+    return send(res, 200, html, "text/html; charset=utf-8");
+  }
+  return serveFile(req, res, file);
+}
+
 // ---------- static files ----------
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -190,6 +247,14 @@ const TYPES = {
   ".mov": "video/quicktime",
   ".gif": "image/gif",
   ".jpg": "image/jpeg",
+  ".txt": "text/plain",
+  ".glb": "model/gltf-binary",
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+  ".woff2": "font/woff2",
+  ".webp": "image/webp",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
   ".m4v": "video/mp4",
 };
 
@@ -241,6 +306,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && p === "/catalog.json") return serveFile(req, res, path.join(PUBLIC, "catalog.json"));
     if (req.method === "GET" && /^\/thumbs\/[a-z0-9-]+\.jpg$/.test(p)) return serveFile(req, res, path.join(PUBLIC, p));
+
+    // Live library previews: /piece/<name>/<file path>
+    let pm = /^\/piece\/([a-z0-9-]+)\/(.*)$/.exec(p);
+    if (req.method === "GET" && pm) return servePiece(req, res, pm[1], pm[2], url);
 
     // Rendered videos: /files/<video>/<file>
     let m = /^\/files\/([^/]+)\/([^/]+)$/.exec(p);
