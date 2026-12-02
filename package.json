@@ -1,0 +1,11 @@
+{
+  "name": "social-ai-team",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dashboard": "node dashboard/server.mjs"
+  },
+  "engines": {
+    "node": ">=22.19"
+  }
+}

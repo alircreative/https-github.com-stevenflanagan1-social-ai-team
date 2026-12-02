@@ -1,0 +1,432 @@
+<title>Social AI Team Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: fixed left rail (videos + library index) beside a scrolling library grid; stacks to one column on phones. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --sunk:#eceef2; --ink:#151922; --muted:#5b6372; --line:#e0e3ea;
+  --accent:#2c52cf; --accent-soft:#e6ecfc; --accent-ink:#ffffff;
+  --good:#1d8049; --good-soft:#e3f3ea; --warn:#9a5b00; --warn-soft:#fbf0dc;
+  --f-display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --rail:272px; --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1117; --surface:#161a22; --sunk:#1d222c; --ink:#e8ebf1; --muted:#9aa2b1; --line:#272d38;
+  --accent:#7d9bff; --accent-soft:#1f2a4a; --accent-ink:#0e1117;
+  --good:#52c48b; --good-soft:#15291f; --warn:#f0b04a; --warn-soft:#2d2312; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1117; --surface:#161a22; --sunk:#1d222c; --ink:#e8ebf1; --muted:#9aa2b1; --line:#272d38;
+  --accent:#7d9bff; --accent-soft:#1f2a4a; --accent-ink:#0e1117;
+  --good:#52c48b; --good-soft:#15291f; --warn:#f0b04a; --warn-soft:#2d2312; color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--ink)}
+body{font-family:var(--f-body);font-size:14px;line-height:1.5}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-height:100vh}
+
+/* ---- rail ---- */
+.rail{border-right:1px solid var(--line);background:var(--surface);padding-block:20px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px;
+  position:sticky;top:env(safe-area-inset-top,0px);height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:22px}
+.brand{display:flex;flex-direction:column;gap:2px}
+.brand small{font:600 10.5px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.brand strong{font:700 21px/1.15 var(--f-display);letter-spacing:-.01em}
+.sect{display:flex;flex-direction:column;gap:8px}
+.sect-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sect-h h2{margin:0;font:600 10.5px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.linkbtn{background:none;border:0;padding:2px 0;color:var(--accent);font-weight:600;font-size:12.5px;cursor:pointer}
+.linkbtn:hover{text-decoration:underline}
+.vids{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.vid{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;text-align:left;background:none;border:0;border-radius:8px;padding:8px;cursor:pointer}
+.vid:hover{background:var(--sunk)}
+.vid[aria-current="true"]{background:var(--accent-soft)}
+.vid b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vid time{font:400 11.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.state{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:12px}
+.state::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.state.ready{color:var(--good)} .state.draft{color:var(--muted)} .state.rendering{color:var(--warn)}
+.note{font-size:12.5px;color:var(--muted);background:var(--sunk);border-radius:8px;padding:10px 12px;margin:0}
+.note code{font-family:var(--f-mono);font-size:11.5px}
+.search{width:100%;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg)}
+.cats{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px}
+.cat{width:100%;display:flex;justify-content:space-between;gap:8px;background:none;border:0;border-radius:8px;padding:7px 10px;cursor:pointer;text-align:left}
+.cat:hover{background:var(--sunk)}
+.cat[aria-current="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.cat span:last-child{font:400 12px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* ---- main ---- */
+main{min-width:0;padding-block:28px 64px;padding-right:max(16px,env(safe-area-inset-right,0px));padding-left:clamp(16px,3vw,40px);display:flex;flex-direction:column;gap:26px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:18px}
+.panel h2{margin:0;font:700 22px/1.2 var(--f-display)}
+.panel .meta{color:var(--muted);font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.log{font:12px/1.5 var(--f-mono);background:var(--sunk);border-radius:8px;padding:10px;max-height:150px;overflow:auto;white-space:pre-wrap;margin:0}
+.player{width:100%;border-radius:10px;background:#000;max-height:420px}
+.intro h1{margin:0 0 6px;font:700 clamp(28px,4vw,40px)/1.05 var(--f-display);letter-spacing:-.02em;text-wrap:balance}
+.intro p{margin:0;max-width:68ch;color:var(--muted)}
+.lib-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.lib-h h2{margin:0;font:700 26px/1.1 var(--f-display);letter-spacing:-.01em}
+.lib-h .count{font:500 13px var(--f-mono);color:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:500;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+.card{display:flex;flex-direction:column;gap:10px;min-width:0}
+.thumb{position:relative;aspect-ratio:16/10;max-width:100%;border-radius:var(--r);overflow:hidden;background:var(--sunk);border:0;padding:0;cursor:pointer;width:100%}
+.thumb img,.thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb .ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px;text-align:left;
+  font:700 19px/1.05 var(--f-display);letter-spacing:-.01em;color:var(--ink);
+  background:repeating-linear-gradient(135deg,var(--sunk) 0 10px,var(--bg) 10px 20px)}
+.thumb .kind{position:absolute;top:8px;left:8px;font:500 10.5px/1 var(--f-mono);letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:5px;background:var(--surface);color:var(--muted)}
+.card h3{margin:0;font:600 14.5px/1.3 var(--f-body)}
+.card p{margin:2px 0 0;font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.more{align-self:center}
+.empty{color:var(--muted);padding:30px 0}
+
+/* ---- detail drawer ---- */
+dialog{border:0;padding:0;border-radius:16px;background:var(--surface);color:var(--ink);width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 48px)}
+dialog::backdrop{background:rgba(10,12,18,.55)}
+.dlg{display:flex;flex-direction:column;gap:14px;padding:18px}
+.dlg h2{margin:0;font:700 24px/1.15 var(--f-display)}
+.dlg .thumb{cursor:default;aspect-ratio:16/9}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font:500 11.5px var(--f-mono);background:var(--sunk);border-radius:5px;padding:3px 7px;color:var(--muted)}
+.cmd{display:flex;gap:8px;align-items:center;background:var(--sunk);border-radius:8px;padding:8px 8px 8px 12px}
+.cmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font:12.5px var(--f-mono)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px}
+.toast{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-weight:500;max-width:min(380px,calc(100vw - 32px))}
+.field{display:flex;flex-direction:column;gap:4px}
+.field input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px}
+.field label{font-weight:600;font-size:13px}
+.hint{font-size:12px;color:var(--muted)}
+
+@media (max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .cats{flex-direction:row;flex-wrap:wrap;gap:4px}
+  .cat{width:auto;border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+  .panel{grid-template-columns:minmax(0,1fr)}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="app">
+  <aside class="rail" aria-label="Videos and library">
+    <div class="brand"><small>Video studio</small><strong>Social AI Team</strong></div>
+
+    <section class="sect" aria-labelledby="vh">
+      <div class="sect-h"><h2 id="vh">My videos</h2><button class="linkbtn" id="newBtn" type="button">+ New video</button></div>
+      <ul class="vids" id="vids"></ul>
+      <p class="note" id="vidNote" hidden></p>
+    </section>
+
+    <section class="sect" aria-labelledby="lh">
+      <div class="sect-h"><h2 id="lh">Library</h2><span class="hint" id="libTotal"></span></div>
+      <input class="search" id="q" type="search" placeholder="Filter pieces…" aria-label="Filter library pieces">
+      <ul class="cats" id="cats"></ul>
+    </section>
+  </aside>
+
+  <main>
+    <section class="panel" id="panel" hidden aria-live="polite"></section>
+
+    <header class="intro">
+      <h1>The building blocks</h1>
+      <p id="introText">Ready-made HyperFrames pieces you can drop into any video: overlays, kinetic type, captions, transitions, effects, charts and full templates. Pick one, preview it, and add it to a video. Claude can then place it on your timeline.</p>
+    </header>
+
+    <section class="sect" aria-labelledby="catTitle" style="gap:14px">
+      <div class="lib-h"><h2 id="catTitle">All pieces</h2><span class="count" id="catCount"></span></div>
+      <div class="chips" id="chips" role="group" aria-label="Narrow by tag"></div>
+      <div class="grid" id="grid"></div>
+      <p class="empty" id="empty" hidden>No pieces match that filter. Try a shorter word, or pick another category.</p>
+      <button class="btn more" id="more" type="button" hidden>Show more</button>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg" aria-labelledby="dTitle"><div class="dlg" id="dBody"></div></dialog>
+<dialog id="newDlg" aria-labelledby="nTitle">
+  <form class="dlg" id="newForm">
+    <h2 id="nTitle">New video</h2>
+    <div class="field"><label for="nName">Name</label><input id="nName" required pattern="[a-z0-9][a-z0-9-]*" placeholder="spring-sale" autocomplete="off"><span class="hint">Lowercase letters, numbers and dashes. It becomes the folder name inside <code>videos/</code>.</span></div>
+    <div class="field"><label for="nRes">Shape</label>
+      <select id="nRes"><option value="portrait">Vertical 9:16 (Reels, TikTok, Shorts)</option><option value="square">Square 1:1 (feed posts)</option><option value="landscape">Wide 16:9 (YouTube, LinkedIn)</option></select></div>
+    <div class="row"><button class="btn primary" type="submit">Create video</button><button class="btn" type="button" id="nCancel">Cancel</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, props = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids.flat()) if (c != null) n.append(c);
+    return n;
+  };
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  const S = { items: [], cats: [], cat: store.get("cat") || "all", tag: null, q: "", shown: 48, live: false, videos: [], current: null, jobs: {} };
+  const PAGE = 48;
+
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3500);
+  }
+  async function api(path, opts = {}) {
+    const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+    return j;
+  }
+  const ago = (ms) => {
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 1) return "now"; if (m < 60) return `${m}m`;
+    const h = Math.round(m / 60); if (h < 48) return `${h}h`;
+    return `${Math.round(h / 24)}d`;
+  };
+  const STATE = { ready: "Ready to watch", draft: "Draft", rendering: "Rendering…" };
+
+  // ---------- library ----------
+  function inCat(i) { return S.cat === "all" || i.c.includes(S.cat); }
+  function matches(i) {
+    if (!inCat(i)) return false;
+    if (S.tag && !i.g.includes(S.tag)) return false;
+    if (!S.q) return true;
+    const q = S.q.toLowerCase();
+    return i.t.toLowerCase().includes(q) || i.n.includes(q) || i.d.toLowerCase().includes(q) || i.g.some((g) => g.includes(q));
+  }
+
+  function renderCats() {
+    const ul = $("#cats"); ul.replaceChildren();
+    const all = [{ id: "all", label: "All pieces" }, ...S.cats];
+    for (const c of all) {
+      const n = c.id === "all" ? S.items.length : S.items.filter((i) => i.c.includes(c.id)).length;
+      ul.append(el("li", {}, el("button", { class: "cat", type: "button", "aria-current": String(S.cat === c.id),
+        onclick: () => { S.cat = c.id; S.tag = null; S.shown = PAGE; store.set("cat", c.id); renderCats(); renderLib(); } },
+        el("span", { text: c.label }), el("span", { text: n }))));
+    }
+    $("#libTotal").textContent = `${S.items.length} pieces`;
+  }
+
+  function renderChips() {
+    const counts = new Map();
+    for (const i of S.items) if (inCat(i)) for (const g of i.g) counts.set(g, (counts.get(g) || 0) + 1);
+    const top = [...counts].filter(([g]) => !/^(deterministic|motion-primitive|transitions-dev-port|html-in-canvas|webgpu-shader|experiment)$/.test(g))
+      .sort((a, b) => b[1] - a[1]).slice(0, 10).map(([g]) => g);
+    const box = $("#chips"); box.replaceChildren();
+    const mk = (label, tag) => el("button", { class: "chip", type: "button", "aria-pressed": String(S.tag === tag),
+      onclick: () => { S.tag = tag; S.shown = PAGE; renderLib(); } , text: label });
+    box.append(mk("All", null), ...top.map((g) => mk(g.replace(/-/g, " "), g)));
+  }
+
+  function thumb(i, big) {
+    const t = el(big ? "div" : "button", { class: "thumb", type: big ? null : "button", "aria-label": big ? null : `Open ${i.t}`, onclick: big ? null : () => openItem(i) });
+    const ph = el("div", { class: "ph", text: i.t });
+    t.append(ph);
+    if (i.p) {
+      const img = el("img", { src: i.p, alt: "", loading: "lazy" });
+      img.addEventListener("error", () => img.remove());
+      t.append(img);
+    }
+    if (i.v) {
+      const v = el("video", { muted: true, loop: true, playsinline: true, preload: big ? "auto" : "none", poster: i.p || null });
+      v.muted = true;
+      v.addEventListener("error", () => v.remove(), true);
+      v.src = i.v;
+      if (big) { v.autoplay = true; v.controls = true; t.append(v); }
+      else {
+        v.style.opacity = "0";
+        t.append(v);
+        t.addEventListener("mouseenter", () => { v.style.opacity = "1"; v.play().catch(() => {}); });
+        t.addEventListener("mouseleave", () => { v.pause(); v.style.opacity = "0"; });
+      }
+    }
+    t.append(el("span", { class: "kind", text: i.k }));
+    return t;
+  }
+
+  function renderLib() {
+    renderChips();
+    const label = S.cat === "all" ? "All pieces" : (S.cats.find((c) => c.id === S.cat) || {}).label;
+    $("#catTitle").textContent = label;
+    const list = S.items.filter(matches);
+    $("#catCount").textContent = `${list.length} pieces`;
+    const grid = $("#grid"); grid.replaceChildren();
+    for (const i of list.slice(0, S.shown)) {
+      grid.append(el("article", { class: "card" }, thumb(i),
+        el("div", {}, el("h3", { text: i.t }), el("p", { text: i.d }))));
+    }
+    $("#empty").hidden = list.length > 0;
+    $("#more").hidden = list.length <= S.shown;
+    $("#more").textContent = `Show more (${list.length - S.shown} left)`;
+  }
+
+  function openItem(i) {
+    const cmd = `npx hyperframes add ${i.n}`;
+    const body = $("#dBody"); body.replaceChildren();
+    const copyBtn = el("button", { class: "btn", type: "button", text: "Copy", onclick: async () => {
+      try { await navigator.clipboard.writeText(cmd); toast("Copied"); }
+      catch { const r = document.createRange(); r.selectNodeContents(body.querySelector(".cmd code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selected. Press Ctrl+C to copy."); }
+    } });
+    const addRow = el("div", { class: "row" });
+    if (S.live && S.videos.length) {
+      const sel = el("select", { id: "addTo", "aria-label": "Video to add this piece to" },
+        S.videos.map((v) => el("option", { value: v.name, text: v.name, selected: v.name === S.current ? true : null })));
+      addRow.append(sel, el("button", { class: "btn primary", type: "button", text: "Add to video", onclick: async (e) => {
+        e.target.disabled = true;
+        try {
+          const { job } = await api(`/api/videos/${sel.value}/add`, { method: "POST", body: JSON.stringify({ item: i.n }) });
+          const res = await waitJob(job);
+          toast(res.status === "done" ? `Added ${i.t} to ${sel.value}. Ask Claude to place it on the timeline.` : `Couldn't add it. ${lastLine(res.log)}`);
+        } catch (err) { toast(err.message); }
+        e.target.disabled = false;
+      } }));
+    } else {
+      addRow.append(el("span", { class: "hint", text: S.live ? "Create a video first, then you can add this piece to it." : "Adding to a video works when the dashboard runs on your computer. You can still copy the command." }));
+    }
+    body.append(
+      thumb(i, true),
+      el("h2", { id: "dTitle", text: i.t }),
+      el("p", { style: "margin:0;color:var(--muted)", text: i.d || "No description yet." }),
+      el("div", { class: "tags" }, i.g.map((g) => el("span", { class: "tag", text: g }))),
+      el("div", { class: "cmd" }, el("code", { text: cmd }), copyBtn),
+      addRow,
+      el("div", { class: "row" }, el("button", { class: "btn", type: "button", text: "Close", onclick: () => $("#dlg").close() }))
+    );
+    $("#dlg").showModal();
+  }
+  $("#dlg").addEventListener("close", () => $("#dBody").querySelectorAll("video").forEach((v) => v.pause()));
+  $("#dlg").addEventListener("click", (e) => { if (e.target.id === "dlg") $("#dlg").close(); });
+
+  // ---------- videos ----------
+  const lastLine = (log = "") => log.trim().split("\n").filter(Boolean).slice(-1)[0] || "";
+  async function waitJob(id, onTick) {
+    for (;;) {
+      const j = await api(`/api/jobs/${id}`);
+      onTick && onTick(j);
+      if (j.status !== "running") return j;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+
+  function renderVideos() {
+    const ul = $("#vids"); ul.replaceChildren();
+    const note = $("#vidNote");
+    if (!S.live) {
+      note.hidden = false;
+      note.innerHTML = "Your videos show up here when the dashboard runs on your computer. In the Terminal: <code>npm run dashboard</code>";
+      $("#newBtn").disabled = true;
+      return;
+    }
+    $("#newBtn").disabled = false;
+    note.hidden = S.videos.length > 0;
+    note.textContent = "No videos yet. Click + New video, or ask Claude to make one.";
+    for (const v of S.videos) {
+      ul.append(el("li", {}, el("button", { class: "vid", type: "button", "aria-current": String(S.current === v.name), onclick: () => { S.current = v.name; renderVideos(); renderPanel(); } },
+        el("b", { text: v.name }), el("time", { text: ago(v.edited) }),
+        el("span", { class: `state ${v.status}`, text: STATE[v.status] }))));
+    }
+  }
+
+  function renderPanel() {
+    const p = $("#panel");
+    const v = S.videos.find((x) => x.name === S.current);
+    const job = v && S.jobs[v.name];
+    if (!v) { p.hidden = true; return; }
+    p.hidden = false; p.replaceChildren();
+    const latest = v.renders[0];
+    const left = el("div", { style: "display:flex;flex-direction:column;gap:12px;min-width:0" },
+      el("div", {}, el("h2", { text: v.name }),
+        el("div", { class: "meta", text: `${STATE[v.status]} · edited ${ago(v.edited)} ago · ${v.renders.length} render${v.renders.length === 1 ? "" : "s"}` })),
+      el("div", { class: "actions" },
+        el("button", { class: "btn primary", type: "button", text: "Open in studio", onclick: openStudio }),
+        el("button", { class: "btn", type: "button", text: v.status === "rendering" ? "Rendering…" : "Render MP4", disabled: v.status === "rendering" || null, onclick: () => startRender(v.name) }),
+        el("button", { class: "btn", type: "button", text: "Close", onclick: () => { S.current = null; renderVideos(); renderPanel(); } })),
+      el("p", { class: "hint", style: "margin:0", text: `To change this video, tell Claude in the Terminal, for example: “In videos/${v.name}, add a big bold title that says SPRING SALE.”` }),
+      job ? el("pre", { class: "log", text: job.log || "Starting…" }) : null
+    );
+    const right = latest
+      ? el("div", { style: "display:flex;flex-direction:column;gap:6px;min-width:0" },
+          el("video", { class: "player", controls: true, src: `/files/${v.name}/${latest}`, preload: "metadata" }),
+          el("span", { class: "hint", text: latest }))
+      : el("p", { class: "note", text: "No render yet. Click Render MP4 to make one. A short draft takes a few minutes on a Chromebook." });
+    p.append(left, right);
+  }
+
+  async function openStudio() {
+    const w = window.open("about:blank", "_blank");
+    try {
+      const { url } = await api(`/api/videos/${S.current}/preview`, { method: "POST" });
+      toast("Starting the studio…");
+      setTimeout(() => { if (w) w.location = url; else location.assign(url); }, 2500);
+    } catch (e) { if (w) w.close(); toast(e.message); }
+  }
+
+  async function startRender(name) {
+    try {
+      const { job } = await api(`/api/videos/${name}/render`, { method: "POST", body: JSON.stringify({ quality: "draft" }) });
+      await loadVideos();
+      const res = await waitJob(job, (j) => { S.jobs[name] = j; if (S.current === name) renderPanel(); });
+      await loadVideos();
+      toast(res.status === "done" ? `${name} is ready to watch.` : `Render failed: ${lastLine(res.log)}`);
+    } catch (e) { toast(e.message); }
+  }
+
+  async function loadVideos() {
+    try { S.videos = (await api("/api/videos")).videos; S.live = true; }
+    catch { S.live = false; S.videos = []; }
+    renderVideos(); renderPanel();
+  }
+
+  $("#newBtn").addEventListener("click", () => { $("#nName").value = ""; $("#newDlg").showModal(); $("#nName").focus(); });
+  $("#nCancel").addEventListener("click", () => $("#newDlg").close());
+  $("#newForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("#nName").value.trim().toLowerCase();
+    const btn = e.submitter; btn.disabled = true; btn.textContent = "Creating…";
+    try {
+      const { job } = await api("/api/videos", { method: "POST", body: JSON.stringify({ name, resolution: $("#nRes").value }) });
+      const res = await waitJob(job);
+      if (res.status !== "done") throw new Error(`Couldn't create it. ${lastLine(res.log)}`);
+      $("#newDlg").close(); S.current = name; await loadVideos(); toast(`Created ${name}.`);
+    } catch (err) { toast(err.message); }
+    btn.disabled = false; btn.textContent = "Create video";
+  });
+
+  // ---------- boot ----------
+  $("#q").addEventListener("input", (e) => { S.q = e.target.value.trim(); S.shown = PAGE; renderLib(); });
+  $("#more").addEventListener("click", () => { S.shown += PAGE; renderLib(); });
+
+  fetch("catalog.json").then((r) => r.json()).then((cat) => {
+    S.items = cat.items; S.cats = cat.categories;
+    if (S.cat !== "all" && !S.cats.some((c) => c.id === S.cat)) S.cat = "all";
+    renderCats(); renderLib();
+  }).catch(() => { $("#empty").hidden = false; $("#empty").textContent = "The library list didn't load. Refresh the page to try again."; });
+
+  loadVideos();
+  setInterval(() => { if (S.live && !document.hidden) loadVideos(); }, 15000);
+})();
+</script>
