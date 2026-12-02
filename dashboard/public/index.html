@@ -110,6 +110,27 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
 .field label{font-weight:600;font-size:13px}
 .hint{font-size:12px;color:var(--muted)}
 
+.foot{display:flex;flex-direction:column;gap:14px}
+.foot-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.foot-h h2{margin:0;font:700 26px/1.1 var(--f-display);letter-spacing:-.01em}
+.foot-h .count{font:500 13px var(--f-mono);color:var(--warn)}
+.path{font:12px var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+.clip{display:flex;flex-direction:column;gap:6px;min-width:0}
+.clip .thumb{aspect-ratio:9/16;background:#111}
+.clip b{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clip span{font:11.5px var(--f-mono);color:var(--muted)}
+.setup{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.setup h2{margin:0;font:700 20px/1.2 var(--f-display)}
+.setup ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.picks{display:flex;flex-direction:column;gap:6px}
+.pick{display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;cursor:pointer}
+.pick:hover{border-color:var(--accent)}
+.pick code{font:12px var(--f-mono);overflow-wrap:anywhere;min-width:0}
+.pick span{font-size:12px;color:var(--muted);white-space:nowrap}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.dlg video.big{width:100%;max-height:52vh;border-radius:10px;background:#000}
+
 @media (max-width:820px){
   .app{grid-template-columns:minmax(0,1fr)}
   .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -141,6 +162,8 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
   <main>
     <section class="panel" id="panel" hidden aria-live="polite"></section>
 
+    <section class="foot" id="footage" hidden aria-labelledby="footTitle"></section>
+
     <header class="intro">
       <h1>The building blocks</h1>
       <p id="introText">Ready-made HyperFrames pieces you can drop into any video: overlays, kinetic type, captions, transitions, effects, charts and full templates. Pick one, preview it, and add it to a video. Claude can then place it on your timeline.</p>
@@ -164,6 +187,17 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     <div class="field"><label for="nRes">Shape</label>
       <select id="nRes"><option value="portrait">Vertical 9:16 (Reels, TikTok, Shorts)</option><option value="square">Square 1:1 (feed posts)</option><option value="landscape">Wide 16:9 (YouTube, LinkedIn)</option></select></div>
     <div class="row"><button class="btn primary" type="submit">Create video</button><button class="btn" type="button" id="nCancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="clipDlg" aria-labelledby="cTitle">
+  <form class="dlg" id="clipForm">
+    <video class="big" id="cVideo" controls playsinline preload="metadata"></video>
+    <h2 id="cTitle">Clip</h2>
+    <div class="field"><label for="cName">Video name</label><input id="cName" required pattern="[a-z0-9][a-z0-9-]*" autocomplete="off"><span class="hint">Lowercase letters, numbers and dashes.</span></div>
+    <div class="field"><label for="cRes">Shape</label>
+      <select id="cRes"><option value="portrait">Vertical 9:16 (Reels, TikTok, Shorts)</option><option value="square">Square 1:1 (feed posts)</option><option value="landscape">Wide 16:9 (YouTube, LinkedIn)</option></select></div>
+    <label class="check"><input type="checkbox" id="cTx" checked> <span>Write down what's said, so Claude can add captions. Takes a few extra minutes the first time.</span></label>
+    <div class="row"><button class="btn primary" type="submit">Make a video from this clip</button><button class="btn" type="button" id="cCancel">Close</button></div>
   </form>
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -417,6 +451,93 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     btn.disabled = false; btn.textContent = "Create video";
   });
 
+  // ---------- footage ----------
+  const F = { dir: null, clips: [], suggestions: [], shown: 12, clip: null };
+  const mb = (n) => n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
+  const clipUrl = (rel) => `/footage-file?p=${encodeURIComponent(rel)}`;
+  const slug = (n) => n.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "my-video";
+
+  async function loadFootage() {
+    if (!S.live) { $("#footage").hidden = true; return; }
+    try { const j = await api("/api/footage"); F.dir = j.dir; F.clips = j.clips || []; F.suggestions = j.suggestions || []; }
+    catch { F.dir = null; F.clips = []; }
+    renderFootage();
+  }
+
+  async function useFolder(dir) {
+    try { await api("/api/footage", { method: "POST", body: JSON.stringify({ dir }) }); F.shown = 12; await loadFootage(); toast(dir ? "Footage folder set." : "Footage folder cleared."); }
+    catch (e) { toast(e.message); }
+  }
+
+  function renderFootage() {
+    const box = $("#footage"); box.hidden = false; box.replaceChildren();
+    if (!F.dir) {
+      const manual = el("input", { id: "fDir", class: "search", placeholder: "/mnt/chromeos/MyFiles/…", "aria-label": "Footage folder path" });
+      box.append(el("div", { class: "setup" },
+        el("h2", { id: "footTitle", text: "Show my own clips" }),
+        el("p", { style: "margin:0;color:var(--muted)", text: "Linux can only see folders you share with it. Do this once:" }),
+        el("ol", {},
+          el("li", { text: "Open the Files app." }),
+          el("li", { text: "Find your videos folder (for example, the one inside Comfort Kind)." }),
+          el("li", { text: "Right-click the folder and choose Share with Linux." }),
+          el("li", { text: "Come back here and click Look again." })),
+        F.suggestions.length
+          ? el("div", { class: "picks" }, el("b", { text: "Folders with videos I can see. Pick yours:" }),
+              F.suggestions.map((f) => el("button", { class: "pick", type: "button", onclick: () => useFolder(f.dir) },
+                el("code", { text: f.dir.replace("/mnt/chromeos/MyFiles", "My files") }), el("span", { text: `${f.clips} clip${f.clips === 1 ? "" : "s"}` }))))
+          : el("p", { class: "note", text: "No shared folders with videos yet." }),
+        el("div", { class: "row" },
+          el("button", { class: "btn primary", type: "button", text: "Look again", onclick: loadFootage }),
+          el("details", { style: "flex:1;min-width:220px" }, el("summary", { class: "hint", style: "cursor:pointer", text: "Or type the folder path" }),
+            el("div", { class: "row", style: "margin-top:8px" }, manual, el("button", { class: "btn", type: "button", text: "Use folder", onclick: () => useFolder(manual.value) }))))
+      ));
+      return;
+    }
+    const grid = el("div", { class: "clips" });
+    for (const c of F.clips.slice(0, F.shown)) {
+      const t = el("button", { class: "thumb", type: "button", "aria-label": `Open ${c.name}`, onclick: () => openClip(c) });
+      const v = el("video", { muted: true, playsinline: true, preload: "metadata", loop: true });
+      v.muted = true; v.src = `${clipUrl(c.rel)}#t=1`;
+      t.append(v);
+      t.addEventListener("mouseenter", () => v.play().catch(() => {}));
+      t.addEventListener("mouseleave", () => v.pause());
+      grid.append(el("div", { class: "clip" }, t, el("b", { title: c.rel, text: c.name }), el("span", { text: `${mb(c.size)} · ${ago(c.mtime)} ago` })));
+    }
+    box.append(
+      el("div", { class: "foot-h" }, el("h2", { id: "footTitle", text: "My footage" }), el("span", { class: "count", text: `${F.clips.length} clips` }),
+        el("button", { class: "linkbtn", type: "button", text: "Change folder", onclick: () => useFolder(null) })),
+      el("span", { class: "path", text: F.dir.replace("/mnt/chromeos/MyFiles", "My files") }),
+      F.clips.length ? grid : el("p", { class: "note", text: "No video files in this folder yet. Add some in the Files app, then refresh." }),
+      ...(F.clips.length > F.shown ? [el("button", { class: "btn more", type: "button", text: `Show all ${F.clips.length} clips`, onclick: () => { F.shown = 1e9; renderFootage(); } })] : [])
+    );
+  }
+
+  function openClip(c) {
+    F.clip = c;
+    $("#cTitle").textContent = c.name;
+    $("#cVideo").src = clipUrl(c.rel);
+    let n = slug(c.name), k = 2; const taken = new Set(S.videos.map((v) => v.name));
+    while (taken.has(n)) n = `${slug(c.name)}-${k++}`;
+    $("#cName").value = n;
+    $("#clipDlg").showModal();
+  }
+  $("#cCancel").addEventListener("click", () => $("#clipDlg").close());
+  $("#clipDlg").addEventListener("close", () => { $("#cVideo").pause(); });
+  $("#clipForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true; btn.textContent = "Making it… (a few minutes)";
+    const name = $("#cName").value.trim().toLowerCase();
+    try {
+      const { job } = await api("/api/videos", { method: "POST", body: JSON.stringify({ name, resolution: $("#cRes").value, clip: F.clip.rel, transcribe: $("#cTx").checked }) });
+      toast("Copying the clip into a new video. This can take a few minutes.");
+      const res = await waitJob(job);
+      if (res.status !== "done") throw new Error(`Couldn't make it. ${lastLine(res.log)}`);
+      $("#clipDlg").close(); S.current = name; await loadVideos(); scrollTo({ top: 0, behavior: "smooth" });
+      toast(`Created ${name}. Ask Claude to edit it, then click Render MP4.`);
+    } catch (err) { toast(err.message); }
+    btn.disabled = false; btn.textContent = "Make a video from this clip";
+  });
+
   // ---------- boot ----------
   $("#q").addEventListener("input", (e) => { S.q = e.target.value.trim(); S.shown = PAGE; renderLib(); });
   $("#more").addEventListener("click", () => { S.shown += PAGE; renderLib(); });
@@ -427,7 +548,7 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
     renderCats(); renderLib();
   }).catch(() => { $("#empty").hidden = false; $("#empty").textContent = "The library list didn't load. Refresh the page to try again."; });
 
-  loadVideos();
+  loadVideos().then(loadFootage);
   setInterval(() => { if (S.live && !document.hidden) loadVideos(); }, 15000);
 })();
 </script>

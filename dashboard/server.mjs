@@ -8,6 +8,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import os from "node:os";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -18,6 +19,66 @@ const HOST = process.env.HOST || "127.0.0.1";
 const IS_WIN = process.platform === "win32";
 
 fs.mkdirSync(VIDEOS, { recursive: true });
+
+// ---------- footage (the person's own clips, e.g. a ChromeOS folder shared with Linux) ----------
+const SETTINGS_FILE = path.join(HERE, "settings.json");
+const CLIP_RE = /\.(mp4|mov|m4v|webm)$/i;
+function readSettings() {
+  try { return JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8")); } catch { return {}; }
+}
+function writeSettings(next) {
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ ...readSettings(), ...next }, null, 2));
+}
+function footageDir() {
+  const d = process.env.FOOTAGE_DIR || readSettings().footageDir;
+  return d && fs.existsSync(d) && fs.statSync(d).isDirectory() ? d : null;
+}
+// Folders shared from the ChromeOS Files app appear under /mnt/chromeos.
+async function findClipFolders() {
+  const roots = ["/mnt/chromeos", path.join(os.homedir())].filter((r) => fs.existsSync(r));
+  const found = [];
+  async function walk(dir, depth) {
+    if (found.length >= 40 || depth > 5) return;
+    let entries;
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
+    const clips = entries.filter((e) => e.isFile() && CLIP_RE.test(e.name)).length;
+    if (clips && !dir.startsWith(ROOT)) found.push({ dir, clips });
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules" || e.name === "renders") continue;
+      const sub = path.join(dir, e.name);
+      if (sub === ROOT) continue;
+      await walk(sub, depth + 1);
+    }
+  }
+  for (const r of roots) await walk(r, 0);
+  return found;
+}
+async function listClips(dir) {
+  const out = [];
+  async function walk(d, depth) {
+    if (depth > 2 || out.length >= 500) return;
+    let entries;
+    try { entries = await fsp.readdir(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name.startsWith(".")) continue;
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) await walk(full, depth + 1);
+      else if (CLIP_RE.test(e.name)) {
+        const st = await fsp.stat(full).catch(() => null);
+        if (st) out.push({ rel: path.relative(dir, full), name: e.name, size: st.size, mtime: st.mtimeMs });
+      }
+    }
+  }
+  await walk(dir, 0);
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+function clipPath(rel) {
+  const dir = footageDir();
+  if (!dir || typeof rel !== "string" || !rel) return null;
+  const full = path.resolve(dir, rel);
+  if (!full.startsWith(path.resolve(dir) + path.sep) || !CLIP_RE.test(full) || !fs.existsSync(full)) return null;
+  return full;
+}
 
 // ---------- helpers ----------
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -123,6 +184,7 @@ const TYPES = {
   ".mov": "video/quicktime",
   ".gif": "image/gif",
   ".jpg": "image/jpeg",
+  ".m4v": "video/mp4",
 };
 
 async function serveDashboard(res) {
@@ -187,16 +249,39 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && p === "/api/videos") return send(res, 200, { videos: await listVideos() });
 
+    if (req.method === "GET" && p === "/api/footage") {
+      const dir = footageDir();
+      if (!dir) return send(res, 200, { dir: null, suggestions: await findClipFolders(), clips: [] });
+      return send(res, 200, { dir, clips: await listClips(dir) });
+    }
+    if (req.method === "POST" && p === "/api/footage") {
+      const { dir } = await readJson(req);
+      if (dir === null) { writeSettings({ footageDir: null }); return send(res, 200, { ok: true }); }
+      const d = typeof dir === "string" ? dir.trim() : "";
+      if (!d || !fs.existsSync(d) || !fs.statSync(d).isDirectory())
+        return fail(res, 400, "That folder wasn't found. Share it with Linux in the Files app first, then pick it here.");
+      writeSettings({ footageDir: path.resolve(d) });
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === "GET" && p === "/footage-file") {
+      const full = clipPath(url.searchParams.get("p"));
+      if (!full) return fail(res, 404, "Clip not found");
+      return serveFile(req, res, full);
+    }
+
     if (req.method === "POST" && p === "/api/videos") {
-      const { name, resolution = "portrait" } = await readJson(req);
+      const { name, resolution = "portrait", clip, transcribe = true } = await readJson(req);
       if (!NAME_RE.test(name || "")) return fail(res, 400, "Use lowercase letters, numbers and dashes for the name, like spring-sale.");
       if (!RES.has(resolution)) return fail(res, 400, "Pick portrait, landscape or square.");
       if (fs.existsSync(path.join(VIDEOS, name))) return fail(res, 409, `A video called ${name} already exists.`);
-      const job = runHyperframes(
-        ["init", name, "--non-interactive", "--skip-skills", "--resolution", resolution],
-        VIDEOS,
-        `Create ${name}`
-      );
+      const args = ["init", name, "--non-interactive", "--skip-skills", "--resolution", resolution];
+      if (clip) {
+        const full = clipPath(clip);
+        if (!full) return fail(res, 400, "That clip wasn't found in your footage folder.");
+        args.push("--video", full);
+        if (!transcribe) args.push("--skip-transcribe");
+      }
+      const job = runHyperframes(args, VIDEOS, `Create ${name}`);
       return send(res, 202, { job: job.id });
     }
 
