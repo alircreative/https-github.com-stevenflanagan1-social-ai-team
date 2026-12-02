@@ -481,6 +481,7 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
           el("li", { text: "Find your videos folder (for example, the one inside Comfort Kind)." }),
           el("li", { text: "Right-click the folder and choose Share with Linux." }),
           el("li", { text: "Come back here and click Look again." })),
+        el("p", { class: "note", text: "Sharing not working (common with Google Drive)? Copy your clips into Linux files > social-ai > footage instead, then click Look again." }),
         F.suggestions.length
           ? el("div", { class: "picks" }, el("b", { text: "Folders with videos I can see. Pick yours:" }),
               F.suggestions.map((f) => el("button", { class: "pick", type: "button", onclick: () => useFolder(f.dir) },

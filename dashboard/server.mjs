@@ -29,9 +29,15 @@ function readSettings() {
 function writeSettings(next) {
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ ...readSettings(), ...next }, null, 2));
 }
+// Default footage folder inside the repo: copy clips here from the Files app
+// (Linux files > social-ai > footage) when sharing a folder with Linux isn't possible.
+const DEFAULT_FOOTAGE = path.join(ROOT, "footage");
+fs.mkdirSync(DEFAULT_FOOTAGE, { recursive: true });
 function footageDir() {
   const d = process.env.FOOTAGE_DIR || readSettings().footageDir;
-  return d && fs.existsSync(d) && fs.statSync(d).isDirectory() ? d : null;
+  if (d && fs.existsSync(d) && fs.statSync(d).isDirectory()) return d;
+  const hasClips = (() => { try { return fs.readdirSync(DEFAULT_FOOTAGE).some((f) => CLIP_RE.test(f)); } catch { return false; } })();
+  return hasClips ? DEFAULT_FOOTAGE : null;
 }
 // Folders shared from the ChromeOS Files app appear under /mnt/chromeos.
 async function findClipFolders() {
@@ -42,11 +48,11 @@ async function findClipFolders() {
     let entries;
     try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
     const clips = entries.filter((e) => e.isFile() && CLIP_RE.test(e.name)).length;
-    if (clips && !dir.startsWith(ROOT)) found.push({ dir, clips });
+    if (clips && (!dir.startsWith(ROOT) || dir.startsWith(DEFAULT_FOOTAGE))) found.push({ dir, clips });
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules" || e.name === "renders") continue;
       const sub = path.join(dir, e.name);
-      if (sub === ROOT) continue;
+      if (sub === ROOT) { await walk(DEFAULT_FOOTAGE, depth + 1); continue; }
       await walk(sub, depth + 1);
     }
   }
