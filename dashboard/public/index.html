@@ -252,16 +252,17 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:8px;
       t.append(img);
     }
     if (i.v) {
-      const v = el("video", { muted: true, loop: true, playsinline: true, preload: big ? "auto" : "none", poster: i.p || null });
+      const still = !big && !i.p; // no picture: show the clip's own frame as the still
+      const v = el("video", { muted: true, loop: true, playsinline: true, preload: big ? "auto" : still ? "metadata" : "none", poster: i.p || null });
       v.muted = true;
       v.addEventListener("error", () => v.remove(), true);
-      v.src = i.v;
+      v.src = still ? `${i.v}#t=0.8` : i.v;
       if (big) { v.autoplay = true; v.controls = true; t.append(v); }
       else {
-        v.style.opacity = "0";
+        v.style.opacity = still ? "1" : "0";
         t.append(v);
         t.addEventListener("mouseenter", () => { v.style.opacity = "1"; v.play().catch(() => {}); });
-        t.addEventListener("mouseleave", () => { v.pause(); v.style.opacity = "0"; });
+        t.addEventListener("mouseleave", () => { v.pause(); if (!still) v.style.opacity = "0"; });
       }
     }
     t.append(el("span", { class: "kind", text: i.k }));

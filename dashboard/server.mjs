@@ -122,6 +122,7 @@ const TYPES = {
   ".webm": "video/webm",
   ".mov": "video/quicktime",
   ".gif": "image/gif",
+  ".jpg": "image/jpeg",
 };
 
 async function serveDashboard(res) {
@@ -171,6 +172,7 @@ const server = http.createServer(async (req, res) => {
       return serveDashboard(res);
     }
     if (req.method === "GET" && p === "/catalog.json") return serveFile(req, res, path.join(PUBLIC, "catalog.json"));
+    if (req.method === "GET" && /^\/thumbs\/[a-z0-9-]+\.jpg$/.test(p)) return serveFile(req, res, path.join(PUBLIC, p));
 
     // Rendered videos: /files/<video>/<file>
     let m = /^\/files\/([^/]+)\/([^/]+)$/.exec(p);
