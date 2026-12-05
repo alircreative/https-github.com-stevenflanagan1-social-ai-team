@@ -77,3 +77,19 @@ First comment: Come in for a free consultation at bebalancedcenters.com
 
 **TikTok**
 Not saying get rid of your husband. Saying take some time for you. #selfcare #womenshealth #hormonebalance #naturalhealth #bebalanced
+
+## TikTok titles and captions (all three clips)
+
+Link: TikTok doesn't make links in captions clickable, so the captions say "link in bio". Turn on comments, duet and stitch.
+
+**Clip 1: The self-care tip that surprises women**
+Title: The self-care tip most women skip
+Caption: The biggest self-care tip might surprise you: time alone. Men rarely need permission to step away. Women often do. Where could you find 10 quiet minutes this week? Free consultation, link in bio. #selfcare #womenshealth #hormonebalance #metime #bebalanced
+
+**Clip 2: Ask yourself, "What do I want?"**
+Title: One question to ask in your quiet time
+Caption: Add 10 minutes to your prayer or meditation time and ask yourself: what do I want? More time with your husband, your kids, your friends, your art? There's no wrong answer. Free consultation, link in bio. #selfcare #womenshealth #hormonebalance #mindfulness #bebalanced
+
+**Clip 3: Take time away, come back better**
+Title: I'm not saying get rid of your husband
+Caption: I'm not saying get rid of your husband. I'm saying take some time for yourself. Many women find they come back with more patience and more of themselves. Free consultation at BeBalancedCenters.com, link in bio. #selfcare #womenshealth #hormonebalance #naturalhealth #bebalanced
